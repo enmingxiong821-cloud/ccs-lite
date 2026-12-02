@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 # ---- constants (must match install_lite.py / keygen.py)
 $SECRET = "ccs" + "-lite-" + "2026" + "-drop" + "-7f3a"
 $MASTER = "l1t3" + "-img-" + "2026" + "-b7c9" + "-e2d4"
-$URL = "https://github.com/enmingxiong821-cloud/ccs-lite/releases/download/lite-v1.0/ccslite.enc"
+$URL = "https://github.com/enmingxiong821-cloud/ccs-lite/releases/download/lite-v1.1/ccslite.enc"
 
 function Get-Hwid16 {
     $parts = @()
