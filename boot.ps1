@@ -1,5 +1,7 @@
 # CCS-lite boot.ps1 — one command.
-# Shows the machine id, takes the passphrase, decrypts the image and installs.
+# Shows the machine id, takes the passphrase (3 tries), decrypts the image
+# and installs. A wrong passphrase fails image authentication, so nothing
+# installs.
 param([string]$Pass = "")
 
 $ErrorActionPreference = "Stop"
@@ -44,7 +46,7 @@ function Decrypt-Blob([byte[]]$blob, [byte[]]$key) {
     $calc = $hm.ComputeHash($cat)
     $ok = $true
     for ($i = 0; $i -lt 32; $i++) { if ($calc[$i] -ne $tag[$i]) { $ok = $false } }
-    if (-not $ok) { throw "口令错误或镜像损坏" }
+    if (-not $ok) { throw "passphrase" }
 
     $out = New-Object byte[] $cipher.Length
     $pos = 0; $ctr = 0
@@ -69,22 +71,36 @@ Write-Host "验证码（机器码）： $hwid" -ForegroundColor Cyan
 Write-Host "（把这串发给发放者换取密钥口令）"
 Write-Host ""
 
-# --- 2) passphrase
-if (-not $Pass) { $Pass = Read-Host "请输入密钥口令" }
-$Pass = ($Pass -as [string]).Trim()
-if (-not $Pass) { Write-Host "[X] 口令不能为空" -ForegroundColor Red; exit 2 }
-
-# --- 3) download + decrypt
+# --- 2) download once
 Write-Host "[..] 下载镜像..."
 $tmp = Join-Path $env:TEMP ("ccs-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 try {
     $enc = Join-Path $tmp "img.enc"
     Invoke-WebRequest -Uri $URL -OutFile $enc -UseBasicParsing
-    Write-Host "[..] 校验口令并解密..."
     $blob = [IO.File]::ReadAllBytes($enc)
-    $key = Get-Key $Pass
-    $zip = Decrypt-Blob $blob $key
+
+    # --- 3) passphrase (up to 3 tries)
+    $zip = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        if (-not $Pass) { $Pass = Read-Host "请输入密钥口令" }
+        $Pass = ($Pass -as [string]).Trim()
+        if (-not $Pass) {
+            Write-Host "[X] 口令不能为空" -ForegroundColor Red
+            exit 2
+        }
+        try {
+            $key = Get-Key $Pass
+            $zip = Decrypt-Blob $blob $key
+            break
+        } catch {
+            Write-Host "[X] 口令错误（第 $attempt/3 次），请向发放者确认。" -ForegroundColor Red
+            $Pass = ""
+            if ($attempt -eq 3) { exit 3 }
+        }
+    }
+
+    # --- 4) unpack + install
     $zipPath = Join-Path $tmp "kit.zip"
     [IO.File]::WriteAllBytes($zipPath, $zip)
     Write-Host "[..] 解压..."
